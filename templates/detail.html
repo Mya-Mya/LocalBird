@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detail🐣</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+
+</head>
+
+<body>
+    <main>
+        <figure>
+            <a href="/image/full/{{ basename }}">
+                <img src="/image/full/{{ basename }}">
+            </a>
+        </figure>
+        <article>
+            <p>{{ id }}</p>
+            <p>{{ author_name }}</p>
+            <p>{{ author_id }}</p>
+            <p>{{ text }}</p>
+            <p>{{ created_at }}</p>
+            <button onclick="handleDelete();">Delete</button>
+        </article>
+    </main>
+</body>
+
+<script>
+    const handleDelete = async () => {
+        if (!confirm("Delete this image?")) {
+            return
+        }
+        try {
+            const response = await fetch("/delete/{{ basename }}", { method: "POST" })
+            if (response.ok) {
+                window.close()
+            } else {
+                alert("Failed to delete")
+            }
+        } catch (e) {
+            alert("Failed to delete: " + String(e))
+        }
+    }
+</script>
+
+</html>

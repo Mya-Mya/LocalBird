@@ -1,27 +1,14 @@
 from argparse import ArgumentParser
 from flask import Flask, jsonify, send_file, abort, render_template, request
-from metarepository import MetaRepository
-from imagerepository import ImageRepository
 import json
+from repository import *
 import postimporter
+from postimporter import Post, add_images_by_post, add_images_by_files
+from xscraping import extract_post_from_x_page
 
 app = Flask(__name__)
 
-meta_repo = MetaRepository()
-image_repo = ImageRepository()
-
-
-def get_post_data(postid: str | int):
-    data = meta_repo.get(int(postid))
-    if not data:
-        return None
-    return {
-        "postid": str(data[0]),
-        "username": data[1],
-        "userid": data[2],
-        "textcontent": data[3],
-        "timestamp": data[4],
-    }
+repo = Repository()
 
 
 @app.route("/")
@@ -31,85 +18,82 @@ def index():
     page = request.args.get("page", 1, type=int)
     offset = (page - 1) * limit
     # Get Data
-    postids = meta_repo.list(limit=limit, offset=offset)
-    posts = []
-    for pid in postids:
-        post = get_post_data(pid)
-        if post:
-            img_count = image_repo.count_images(post["userid"], pid)
-            post["images"] = list(range(img_count))
-            posts.append(post)
-    return render_template("index.html", posts=posts, page=page, limit=limit)
+    basenames = repo.list(limit=limit, offset=offset)
+    return render_template("list.html", basenames=basenames, page=page)
 
 
-@app.route("/image/full/<int:postid>/<int:index>", methods=["GET"])
-def get_full_image(postid: str, index: int):
-    data = get_post_data(postid)
-    if not data:
-        abort(404)
-
-    img_path = image_repo.get_full_image_path(data["userid"], postid, index)
-    if not img_path:
-        abort(404)
-    return send_file(img_path, mimetype="image/png")
+@app.get("/add")
+def get_add():
+    return render_template("add.html")
 
 
-@app.route("/image/thumbnail/<int:postid>/<int:index>")
-def get_thumbnail_image(postid: str, index: int):
-    data = get_post_data(postid)
-    if not data:
-        abort(404)
-
+@app.post("/add/from-json")
+def post_add_from_json():
     try:
-        thumbnail_path = image_repo.get_or_create_thumbnail_path(
-            data["userid"], postid, index
-        )
-        if not thumbnail_path:
-            abort(404)
-        return send_file(thumbnail_path, mimetype="image/png")
+        if request.is_json:
+            data = request.get_json()
+        elif "file" in request.files:
+            data = json.loads(request.files["file"].read().encode("utf-8"))
+        elif "json_text" in request.form:
+            data = json.loads(request.form["json_text"])
+        else:
+            return jsonify({"error": "No JSON data"}), 400
+        post = Post.from_dict(data)
+        basenames = add_images_by_post(repo, post)
+        return jsonify({"basenames": basenames}), 200
     except Exception as e:
-        app.logger.error(f"Thumbnail error: {e}")
-        abort(500)
+        return jsonify({"error": str(e)}), 400
 
 
-@app.route("/post-xpostinfo", methods=["POST"])
-def post_xpostinfo():
-    if "file" not in request.files:
-        return jsonify({"error": "No file part"}), 400
-
-    file = request.files["file"]
-    if file.filename == "":
-        return jsonify({"error": "No selected file"}), 400
-
+@app.post("/add/manual")
+def post_add_manual():
     try:
-        # JSONを読み込み
-        content = file.read().decode("utf-8")
-        xpostinfo = json.loads(content)
-        postimporter.process_single_json(xpostinfo, meta_repo)
-        return (
-            jsonify({"message": f"Successfully imported post {xpostinfo['postid']}"}),
-            200,
+        form = request.form
+        meta = Meta(
+            id=(form.get("id") or "").strip() or None,
+            author_name=form.get("author_name") or None,
+            author_id=form.get("author_id") or None,
+            text=form.get("text") or None,
+            created_at=form.get("created_at") or None,
         )
-
+        files = [f.stream for f in request.files.getlist("images") if f.filename]
+        repo.annotated_images_dir.mkdir(parents=True, exist_ok=True)
+        basenames = add_images_by_files(repo, meta, files)
+        return jsonify({"basenames": basenames}), 200
     except Exception as e:
-        app.logger.error(f"Import failed: {e}")
-        return jsonify({"error": str(e)}), 500
+        return jsonify({"error": str(e)}), 400
 
 
-@app.route("/delete/<int:postid>", methods=["POST"])
-def delete_post(postid: int):
-    data = get_post_data(postid)
-    if not data:
-        abort(404)
-    userid = data["userid"]
+@app.get("/detail/<string:basename>")
+def get_detail(basename: str):
+    ai = repo.get_image(basename)
+    meta = ai.meta
+    return render_template(
+        "detail.html",
+        basename=basename,
+        id=meta.id,
+        author_name=meta.author_name,
+        author_id=meta.author_id,
+        text=meta.text,
+        created_at=meta.created_at,
+    )
 
-    # Meta Repositoryから削除
-    if not meta_repo.delete(postid):
-        return jsonify({"error": "Failed to delete meta data"}), 500
 
-    # Image Repositoryから削除
-    image_repo.delete_images(userid, postid)
-    return jsonify({"message": f"Deleted post {postid}"}), 200
+@app.get("/image/thumbnail/<string:basename>")
+def get_thumbnail(basename: str):
+    repo.prepare_thumbnail(basename)
+    return send_file(repo.get_thumbnail_path(basename))
+
+
+@app.get("/image/full/<string:basename>")
+def get_full(basename: str):
+    return send_file(repo.get_image_path(basename))
+
+
+@app.post("/delete/<string:basename>")
+def delete_post(basename: str):
+    repo.delete(basename)
+    return jsonify({"message": f"Deleted image {basename}"}), 200
 
 
 if __name__ == "__main__":
