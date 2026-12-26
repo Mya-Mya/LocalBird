@@ -21,6 +21,7 @@
             <h3>From JSON Files</h3>
             <input type="file" id="json-files" name="files" accept=".json" multiple>
             <button type="button" id="json-files-submit">Submit</button>
+            <textarea name="" id="json-files-results" rows="5"></textarea>
         </article>
 
         <article>
@@ -42,6 +43,8 @@
 
     const $JsonFilesSubmitButton = $("#json-files-submit")
     const $JsonFiles = $("#json-files")
+    /**@type {HTMLTextAreaElement}*/
+    const $JsonFilesResults = $("#json-files-results")
     $JsonFilesSubmitButton.addEventListener("click", async (e) => {
         e.preventDefault()
         /**@type {File[]}*/
@@ -53,9 +56,9 @@
 
         $JsonFilesSubmitButton.disabled = true
 
-        let anyError = false
         for (let i = 0; i < files.length; i++) {
             const file = files[i]
+            $JsonFilesResults.value += String(file.name) + " "
             try {
                 const text = await file.text()
                 const response = await fetch("/add/from-json", {
@@ -63,22 +66,21 @@
                     headers: { "Content-Type": "application/json" },
                     body: text
                 })
-                if (!response.ok) {
-                    anyError = true
+                if (response.ok) {
+                    $JsonFilesResults.value += "[OK]"
+                } else {
                     message = String((await response.json()).error)
-                    alert("[Not OK] Failed to submit " + file.name + ": " + message)
+                    $JsonFilesResults.value += "[Error: " + message + "]"
                 }
             } catch (error) {
-                anyError = true
-                alert("[Exception] Failed to submit " + file.name + ": " + error)
+                $JsonFilesResults.value += "[Error: " + error + "]"
+            } finally {
+                $JsonFilesResults.value += "\n"
+                $JsonFilesResults.scrollTo({ top: $JsonFilesResults.scrollHeight, behavior: "smooth" })
             }
         }
         $JsonFiles.value = ""
         $JsonFilesSubmitButton.disbled = false
-
-        if (!anyError) {
-            location.href = "../"
-        }
     })
 
     const $ManualSubmitButton = $("#manual-submit")
