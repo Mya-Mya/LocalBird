@@ -45,23 +45,6 @@ def post_add_from_json():
         return jsonify({"error": str(e)}), 400
 
 
-@app.post("/add/from-x")
-def post_add_from_x():
-    try:
-        url = None
-        if request.is_json:
-            url = request.get_json().get("url")
-        elif "url" in request.form:
-            url = request.form["url"]
-        if not url:
-            return jsonify({"error": "No URL"}), 400
-        post = extract_post_from_x_page(url)
-        basenames = add_images_by_post(repo, post)
-        return jsonify({"basenames": basenames}), 200
-    except Exception as e:
-        return jsonify({"error": str(e)}), 400
-
-
 @app.post("/add/manual")
 def post_add_manual():
     try:

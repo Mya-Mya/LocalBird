@@ -24,12 +24,6 @@
         </article>
 
         <article>
-            <h3>From X</h3>
-            <input type="text" name="url" id="x-url" placeholder="URL"></input>
-            <button type="button" id="x-submit">Submit</button>
-        </article>
-
-        <article>
             <h3>Manual</h3>
             <input type="text" id="manual-id" placeholder="ID (required)">
             <input type="text" id="manual-author-name" placeholder="Author Name">
@@ -85,35 +79,6 @@
         if (!anyError) {
             location.href = "../"
         }
-    })
-
-    const $XSubmitButton = $("#x-submit")
-    const $XUrl = $("#x-url")
-    $XSubmitButton.addEventListener("click", async (e) => {
-        e.preventDefault()
-
-        $XSubmitButton.disabled = true
-        const url = String($XUrl.value)
-        try {
-            const response = await fetch("/add/from-x", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ url })
-            })
-            if (response.ok) {
-                $XSubmitButton.value = "Done"
-                setTimeout(() => {
-                    $XSubmitButton.value = "Submit"
-                }, 500);
-            } else {
-                const message = String((await response.json()).error)
-                alert("[Not OK] Failed to submit: " + message)
-            }
-        } catch (error) {
-            alert("[Exception] Failed to submit: " + String(error))
-        }
-        $XUrl.value = ""
-        $XSubmitButton.disabled = false
     })
 
     const $ManualSubmitButton = $("#manual-submit")
