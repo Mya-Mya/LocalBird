@@ -4,7 +4,6 @@ import json
 from repository import *
 import postimporter
 from postimporter import Post, add_images_by_post, add_images_by_files
-from xscraping import extract_post_from_x_page
 
 app = Flask(__name__)
 
